@@ -167,9 +167,9 @@ class HyperFramesRenderer extends Renderer {
       await s3.downloadToFile(bucket, prefix + a, rg, path.join(cacheDir, a));
     }
     if (!fs.existsSync(path.join(cacheDir, "index.html"))) {
-      throw new Error(`template ${id}/${v} missing index.html after fetch`);
+      throw new Error(`template ${id}/${version} missing index.html after fetch`);
     }
-    log.info("template.s3.fetched", { id, version: v, bucket, assets: assets.length });
+    log.info("template.s3.fetched", { id, version, bucket, assets: assets.length });
     return cacheDir;
   }
 
