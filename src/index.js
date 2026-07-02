@@ -125,8 +125,14 @@ function parseJob(body) {
   if (typeof j.renderId !== "string" || !/^[A-Za-z0-9._:-]{1,200}$/.test(j.renderId)) {
     throw new Error("missing or invalid renderId");
   }
-  if (typeof j.template !== "string" || j.template.length === 0) {
-    throw new Error("missing template");
+  // template is either a bundled id string, or a dynamic-store ref
+  // { id, version, bucket, region }. Detailed validation is in the renderer.
+  const t = j.template;
+  const validString = typeof t === "string" && t.length > 0;
+  const validObject =
+    t && typeof t === "object" && typeof t.id === "string" && t.id.length > 0;
+  if (!validString && !validObject) {
+    throw new Error("missing or invalid template");
   }
   return j;
 }

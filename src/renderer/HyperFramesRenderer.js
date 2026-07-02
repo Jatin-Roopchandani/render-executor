@@ -17,19 +17,23 @@ const { spawn } = require("child_process");
 const { Renderer } = require("./Renderer");
 const cfg = require("../config");
 const log = require("../logger");
+const s3 = require("../s3");
 
 // Pristine HyperFrames install, copied once at bootstrap so each render gets a
 // fresh, un-wiped copy. (See bootstrap.sh.)
 const HF_PRISTINE = process.env.HF_PRISTINE_DIR || "/opt/hf-pristine";
-// Where the HTML/GSAP templates live on the box (bundled or pulled).
+// Where BUNDLED templates live on the box (legacy string-id path).
 const TEMPLATES_DIR = process.env.TEMPLATES_DIR || "/opt/render-templates";
+// Cache for DYNAMIC templates pulled from S3, keyed by <id>/<version>. The S3
+// payload is immutable per version, so a cached copy is always valid.
+const TEMPLATE_CACHE_DIR = process.env.TEMPLATE_CACHE_DIR || "/opt/template-cache";
 
 class HyperFramesRenderer extends Renderer {
   async render(job, workdir) {
     const fps = job.fps || 30;
 
-    // 1. Resolve the logical template id → a HyperFrames template dir.
-    const templateDir = this._resolveTemplate(job.template);
+    // 1. Resolve the template → a HyperFrames template dir (bundled or S3).
+    const templateDir = await this._resolveTemplate(job.template);
 
     // 2. Write the variables HyperFrames will inject (--variables-file).
     const variablesFile = path.join(workdir, "variables.json");
@@ -81,13 +85,26 @@ class HyperFramesRenderer extends Renderer {
     return { videoPath: out };
   }
 
-  _resolveTemplate(template) {
-    // template is untrusted (from the message). Strict id, no traversal.
+  // Resolve `job.template` → a local dir with index.html. Two forms:
+  //   string                          → BUNDLED template under TEMPLATES_DIR.
+  //   { id, version, bucket, region } → DYNAMIC template from S3
+  //     (render-templates/<id>/<version>/), cached by id/version.
+  async _resolveTemplate(template) {
+    if (typeof template === "string") {
+      return this._bundledTemplateDir(template);
+    }
+    if (template && typeof template === "object" && template.id) {
+      return await this._s3TemplateDir(template);
+    }
+    throw new Error(`invalid template: ${JSON.stringify(template)}`);
+  }
+
+  _bundledTemplateDir(template) {
+    // Untrusted id — strict, no traversal.
     if (!template || template.includes("..") || !/^[a-z0-9._-]+$/i.test(template)) {
       throw new Error(`invalid template id: ${JSON.stringify(template)}`);
     }
     const dir = path.join(TEMPLATES_DIR, template);
-    // Belt-and-suspenders: ensure the resolved path stays inside TEMPLATES_DIR.
     const root = path.resolve(TEMPLATES_DIR);
     if (!path.resolve(dir).startsWith(root + path.sep)) {
       throw new Error("template path escapes TEMPLATES_DIR");
@@ -96,6 +113,49 @@ class HyperFramesRenderer extends Renderer {
       throw new Error(`template not found: ${template} (looked in ${dir})`);
     }
     return dir;
+  }
+
+  async _s3TemplateDir({ id, version, bucket, region }) {
+    if (!id || typeof id !== "string" || id.includes("..") || !/^[a-z0-9._-]+$/i.test(id)) {
+      throw new Error(`invalid template id: ${JSON.stringify(id)}`);
+    }
+    const v = Number(version);
+    if (!Number.isInteger(v) || v < 1) {
+      throw new Error(`invalid template version: ${JSON.stringify(version)}`);
+    }
+    if (!bucket || typeof bucket !== "string" || !/^[a-z0-9.-]{3,63}$/.test(bucket)) {
+      throw new Error(`invalid template bucket: ${JSON.stringify(bucket)}`);
+    }
+    const rg = region || cfg.region;
+    // Immutable per version → cache on disk and reuse across renders.
+    const cacheDir = path.join(TEMPLATE_CACHE_DIR, id, String(v));
+    if (fs.existsSync(path.join(cacheDir, "index.html"))) {
+      return cacheDir;
+    }
+    const prefix = `render-templates/${id}/${v}/`;
+    fs.mkdirSync(cacheDir, { recursive: true });
+    // Required files by exact key (the fleet role has GetObject only, no List).
+    await s3.downloadToFile(bucket, prefix + "index.html", rg, path.join(cacheDir, "index.html"));
+    await s3.downloadToFile(bucket, prefix + "hyperframes.json", rg, path.join(cacheDir, "hyperframes.json"));
+    // meta.json is optional and may list assets (relative paths) to pull too.
+    let assets = [];
+    try {
+      const metaText = await s3.getObjectText(bucket, prefix + "meta.json", rg);
+      fs.writeFileSync(path.join(cacheDir, "meta.json"), metaText);
+      const meta = JSON.parse(metaText);
+      if (Array.isArray(meta.assets)) assets = meta.assets;
+    } catch (e) {
+      // meta.json optional — skip.
+    }
+    for (const a of assets) {
+      if (typeof a !== "string" || a.includes("..") || a.startsWith("/")) continue;
+      await s3.downloadToFile(bucket, prefix + a, rg, path.join(cacheDir, a));
+    }
+    if (!fs.existsSync(path.join(cacheDir, "index.html"))) {
+      throw new Error(`template ${id}/${v} missing index.html after fetch`);
+    }
+    log.info("template.s3.fetched", { id, version: v, bucket, assets: assets.length });
+    return cacheDir;
   }
 
   // Spawn `node <args>` with the extra env, a hard timeout, and SIGKILL on
