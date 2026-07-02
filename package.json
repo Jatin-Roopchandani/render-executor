@@ -1,0 +1,19 @@
+{
+  "name": "grovio-render-executor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Spot-fleet render executor — pulls jobs from SQS, runs a pluggable renderer, uploads the video to S3, and marks the job done. The renderer (HyperFrames today) sits behind an interface and is fully swappable.",
+  "type": "commonjs",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "check": "for f in $(find src -name '*.js'); do node --check \"$f\" || exit 1; done && echo ok"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.670.0",
+    "@aws-sdk/client-sqs": "^3.670.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

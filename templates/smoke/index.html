@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" data-resolution="portrait">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- GSAP from CDN, pinned with SRI. No remote images, system fonts only —
+         a self-contained smoke test. NOTE: production templates should VENDOR
+         GSAP locally (offline + fully deterministic), not load it from a CDN. -->
+    <script
+      src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"
+      integrity="sha384-sG0Hv1tP1lZCk9KQmrIbY/XNwi+OY84GQqhMscbnsoBFqAz8KNCil1kvfL3Hbbk2"
+      crossorigin="anonymous"
+    ></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        width: 1080px; height: 1920px; overflow: hidden;
+        background: #0b0b0b; color: #f4f1ea;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      }
+      #root {
+        position: relative; width: 1080px; height: 1920px;
+        background: radial-gradient(130% 90% at 50% 30%, #1a1208 0%, #0b0b0b 70%);
+      }
+      .ctr {
+        position: absolute; inset: 0; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; text-align: center; padding: 0 90px;
+      }
+      #kicker { font-size: 40px; letter-spacing: 14px; text-transform: uppercase; color: #ff5a00; }
+      #headline { font-size: 150px; font-weight: 900; line-height: 0.95; margin-top: 28px; }
+      #sub { font-size: 46px; color: #cfc7b6; margin-top: 36px; }
+      #bar { height: 14px; width: 0; background: #ff5a00; margin-top: 60px; border-radius: 8px; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="3" data-width="1080" data-height="1920">
+      <div class="ctr">
+        <div id="kicker">Grovio</div>
+        <div id="headline">RENDER<br />OK</div>
+        <div id="sub">html-render smoke test</div>
+        <div id="bar"></div>
+      </div>
+    </div>
+    <script>
+      // Paused master timeline registered under the composition id — HyperFrames
+      // seeks it frame-by-frame for deterministic capture.
+      window.__timelines = {};
+      const tl = gsap.timeline({ paused: true });
+      tl.from("#kicker",   { opacity: 0, y: 30, duration: 0.8 }, 0.0)
+        .from("#headline", { opacity: 0, y: 60, duration: 1.0 }, 0.3)
+        .from("#sub",      { opacity: 0, y: 30, duration: 0.8 }, 0.8)
+        .to("#bar",        { width: 360, duration: 1.0 }, 1.0);
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

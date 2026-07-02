@@ -1,0 +1,9 @@
+# This sub-project is hand-written plain JS (NOT compiled from TS), so re-include
+# the .js source that the repo-root .gitignore's `*.js` rule would exclude.
+!*.js
+!**/*.js
+
+node_modules/
+*.log
+.DS_Store
+/tmp/

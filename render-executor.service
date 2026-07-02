@@ -1,0 +1,24 @@
+[Unit]
+Description=Grovio HTML render executor (SQS → renderer → S3)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Queue URLs + render-engine env (written by the launch template UserData and
+# appended by bootstrap.sh).
+EnvironmentFile=/etc/html-render.env
+WorkingDirectory=/opt/render-executor
+ExecStart=/usr/bin/node /opt/render-executor/src/index.js
+# Log to a file the CloudWatch agent tails (Spot box is ephemeral → ship logs off-box).
+StandardOutput=append:/var/log/render-executor.log
+StandardError=append:/var/log/render-executor.log
+Restart=always
+RestartSec=5
+# Give an in-flight render time to finish on stop (Spot interruption / deploy).
+TimeoutStopSec=200
+KillSignal=SIGTERM
+User=root
+
+[Install]
+WantedBy=multi-user.target
