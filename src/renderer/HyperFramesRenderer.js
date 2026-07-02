@@ -123,8 +123,13 @@ class HyperFramesRenderer extends Renderer {
     if (!Number.isInteger(v) || v < 1) {
       throw new Error(`invalid template version: ${JSON.stringify(version)}`);
     }
-    if (!bucket || typeof bucket !== "string" || !/^[a-z0-9.-]{3,63}$/.test(bucket)) {
-      throw new Error(`invalid template bucket: ${JSON.stringify(bucket)}`);
+    // Lock the template bucket to grovio* (matches the fleet role's IAM scope
+    // + the output-bucket lock in index.js). Defense-in-depth so a message
+    // can't point the renderer at an arbitrary bucket even if IAM changed.
+    if (!bucket || typeof bucket !== "string" || !/^grovio[a-z0-9.-]{0,57}$/.test(bucket)) {
+      throw new Error(
+        `template bucket not allowed (must be a grovio* bucket): ${JSON.stringify(bucket)}`
+      );
     }
     const rg = region || cfg.region;
     // Immutable per version → cache on disk and reuse across renders.
