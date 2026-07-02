@@ -119,10 +119,6 @@ class HyperFramesRenderer extends Renderer {
     if (!id || typeof id !== "string" || id.includes("..") || !/^[a-z0-9._-]+$/i.test(id)) {
       throw new Error(`invalid template id: ${JSON.stringify(id)}`);
     }
-    const v = Number(version);
-    if (!Number.isInteger(v) || v < 1) {
-      throw new Error(`invalid template version: ${JSON.stringify(version)}`);
-    }
     // Lock the template bucket to grovio* (matches the fleet role's IAM scope
     // + the output-bucket lock in index.js). Defense-in-depth so a message
     // can't point the renderer at an arbitrary bucket even if IAM changed.
@@ -132,12 +128,26 @@ class HyperFramesRenderer extends Renderer {
       );
     }
     const rg = region || cfg.region;
-    // Immutable per version → cache on disk and reuse across renders.
-    const cacheDir = path.join(TEMPLATE_CACHE_DIR, id, String(v));
-    if (fs.existsSync(path.join(cacheDir, "index.html"))) {
-      return cacheDir;
+    // version === "draft" renders the MUTABLE draft slot (playground
+    // preview/publish-validation); an integer version is the IMMUTABLE
+    // published path (cacheable).
+    const isDraft = version === "draft";
+    let prefix, cacheDir;
+    if (isDraft) {
+      prefix = `render-templates/${id}/draft/`;
+      cacheDir = path.join(TEMPLATE_CACHE_DIR, id, "draft");
+      fs.rmSync(cacheDir, { recursive: true, force: true }); // always re-fetch latest draft
+    } else {
+      const v = Number(version);
+      if (!Number.isInteger(v) || v < 1) {
+        throw new Error(`invalid template version: ${JSON.stringify(version)}`);
+      }
+      prefix = `render-templates/${id}/${v}/`;
+      cacheDir = path.join(TEMPLATE_CACHE_DIR, id, String(v));
+      if (fs.existsSync(path.join(cacheDir, "index.html"))) {
+        return cacheDir; // immutable → reuse cache
+      }
     }
-    const prefix = `render-templates/${id}/${v}/`;
     fs.mkdirSync(cacheDir, { recursive: true });
     // Required files by exact key (the fleet role has GetObject only, no List).
     await s3.downloadToFile(bucket, prefix + "index.html", rg, path.join(cacheDir, "index.html"));
