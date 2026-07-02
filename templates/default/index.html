@@ -1,0 +1,72 @@
+<!doctype html>
+<html
+  lang="en"
+  data-resolution="portrait"
+  data-composition-variables='[
+    {"id":"headline","type":"string","label":"Headline","default":"Your headline here","maxLength":80},
+    {"id":"subtitle","type":"string","label":"Subtitle","default":"A short supporting line","maxLength":120}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <!-- GSAP from CDN, pinned with SRI. System fonts, no remote images —
+         self-contained + deterministic. NOTE: production should VENDOR GSAP
+         locally rather than load from a CDN. -->
+    <script
+      src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"
+      integrity="sha384-sG0Hv1tP1lZCk9KQmrIbY/XNwi+OY84GQqhMscbnsoBFqAz8KNCil1kvfL3Hbbk2"
+      crossorigin="anonymous"
+    ></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        width: 1080px; height: 1920px; overflow: hidden;
+        background: #0b0b0b; color: #f4f1ea;
+        font-family: system-ui, sans-serif;
+      }
+      #root {
+        position: relative; width: 1080px; height: 1920px;
+        background: radial-gradient(130% 90% at 50% 30%, #1a1208 0%, #0b0b0b 70%);
+      }
+      .ctr {
+        position: absolute; inset: 0; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; text-align: center; padding: 0 90px;
+      }
+      #headline {
+        font-size: 128px; font-weight: 900; line-height: 1.02;
+        letter-spacing: -2px; overflow-wrap: break-word; max-width: 100%;
+      }
+      #subtitle { font-size: 48px; color: #cfc7b6; margin-top: 40px; line-height: 1.25; }
+      #bar { height: 14px; width: 0; background: #ff5a00; margin-top: 64px; border-radius: 8px; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="4" data-width="1080" data-height="1920">
+      <div class="ctr">
+        <div id="headline"></div>
+        <div id="subtitle"></div>
+        <div id="bar"></div>
+      </div>
+    </div>
+    <script>
+      // Read render-time variables once during init (merged declared-defaults +
+      // --variables-file overrides). Fall back to the declared defaults if the
+      // runtime helper isn't present (e.g. a raw preview).
+      var vars =
+        (window.__hyperframes && window.__hyperframes.getVariables
+          ? window.__hyperframes.getVariables()
+          : null) || { headline: "Your headline here", subtitle: "A short supporting line" };
+      document.getElementById("headline").textContent = vars.headline;
+      document.getElementById("subtitle").textContent = vars.subtitle;
+
+      // Paused master timeline registered under the composition id — HyperFrames
+      // seeks it frame-by-frame for deterministic capture.
+      window.__timelines = {};
+      var tl = gsap.timeline({ paused: true });
+      tl.from("#headline",  { opacity: 0, y: 70, duration: 1.1 }, 0.2)
+        .from("#subtitle",  { opacity: 0, y: 30, duration: 0.9 }, 0.7)
+        .to("#bar",         { width: 380, duration: 1.1 }, 1.1);
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>
